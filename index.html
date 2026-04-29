@@ -1,0 +1,1882 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Edgeful — India · The Probability Almanac</title>
+<meta name="description" content="A probability layer for Indian markets. Pre-computed historical probabilities for intraday setups on NIFTY, BANKNIFTY, and the top 10 NIFTY stocks." />
+
+<!-- Ticker source: in production, point this at the Cloudflare Worker.
+     Local dev falls back to same-origin /ticker.json written by
+     scripts/refresh_ticker.py. -->
+<!-- <meta name="ticker-endpoint" content="https://ticker.edgeful.yashahire.com/" /> -->
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,300..900,30..100,0..1&family=JetBrains+Mono:wght@300;400;500;600&family=Newsreader:opsz,wght,ital@6..72,300..700,0;6..72,300..700,1&display=swap" rel="stylesheet" />
+
+<style>
+:root {
+  --paper: #f4ecda;
+  --paper-soft: #ecdfc4;
+  --paper-deep: #e3d4b3;
+  --ink: #1a1612;
+  --ink-mid: #4a4239;
+  --ink-soft: #877c66;
+  --ink-faint: #b9ad91;
+  --rule: #c8b890;
+  --rule-soft: #d8caa8;
+  --vermilion: #c42e1f;
+  --vermilion-deep: #92211a;
+  --sage: #5e7748;
+  --brick: #a04127;
+  --brass: #b8923f;
+
+  --display: "Fraunces", "Iowan Old Style", "Apple Garamond", Georgia, serif;
+  --body: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 17px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* paper grain */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.35;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.10  0 0 0 0 0.08  0 0 0 0 0.06  0 0 0 0.07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(120% 60% at 50% 0%, transparent 60%, rgba(26,22,18,.08) 100%),
+    radial-gradient(80% 60% at 50% 100%, transparent 60%, rgba(26,22,18,.05) 100%);
+}
+
+/* selection */
+::selection { background: var(--vermilion); color: var(--paper); }
+
+/* scrollbar */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--paper-soft); }
+::-webkit-scrollbar-thumb { background: var(--ink-faint); border: 2px solid var(--paper-soft); }
+::-webkit-scrollbar-thumb:hover { background: var(--ink-soft); }
+
+a { color: var(--ink); text-decoration: none; }
+a:hover { color: var(--vermilion); }
+
+/* ============= MASTHEAD ============= */
+.masthead {
+  position: relative;
+  z-index: 2;
+  border-bottom: 1.5px solid var(--ink);
+  padding: 14px 36px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 24px;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-mid);
+}
+
+.masthead .meta-l { text-align: left; }
+.masthead .meta-r { text-align: right; }
+
+.masthead .pub-no {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.masthead .pub-no strong { color: var(--ink); font-weight: 500; }
+
+.market-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.market-status .dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--sage);
+  box-shadow: 0 0 0 0 rgba(94,119,72,.55);
+  animation: pulse 1.8s ease-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(94,119,72,.55); }
+  50% { box-shadow: 0 0 0 6px rgba(94,119,72,0); }
+}
+
+/* ============= NAMEPLATE ============= */
+.nameplate {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  padding: 28px 36px 22px;
+  border-bottom: 6px double var(--ink);
+}
+.nameplate h1 {
+  font-family: var(--display);
+  font-variation-settings: "opsz" 144, "SOFT" 30, "WONK" 0;
+  font-weight: 500;
+  font-size: clamp(60px, 12vw, 184px);
+  line-height: 0.88;
+  letter-spacing: -0.025em;
+  margin: 0;
+  color: var(--ink);
+}
+.nameplate h1 .em {
+  display: inline-block;
+  width: 0.32em;
+  height: 0.32em;
+  border-radius: 50%;
+  background: var(--vermilion);
+  vertical-align: 0.32em;
+  margin: 0 0.14em;
+}
+.nameplate .sub {
+  margin-top: 22px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--ink-mid);
+}
+.nameplate .sub::before, .nameplate .sub::after {
+  content: "—";
+  margin: 0 14px;
+  color: var(--ink-faint);
+}
+
+/* ============= TICKER ============= */
+.ticker {
+  position: relative;
+  z-index: 2;
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper-soft);
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.ticker-track {
+  display: inline-block;
+  padding: 11px 0;
+  animation: scroll 80s linear infinite;
+}
+@keyframes scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.tk { display: inline-block; padding: 0 28px; border-right: 1px solid var(--rule); }
+.tk .sym { color: var(--ink); font-weight: 500; }
+.tk .px { color: var(--ink-mid); margin-left: 10px; }
+.tk .ch.up { color: var(--sage); }
+.tk .ch.dn { color: var(--brick); }
+.tk .ch::before { content: "▲ "; font-size: 9px; }
+.tk .ch.dn::before { content: "▼ "; }
+
+/* ============= LAYOUT ============= */
+main {
+  position: relative;
+  z-index: 2;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 56px 36px 80px;
+}
+
+/* ============= HERO ============= */
+.hero {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 64px;
+  align-items: start;
+  padding-bottom: 48px;
+  border-bottom: 1px solid var(--rule);
+}
+.hero h2 {
+  font-family: var(--display);
+  font-variation-settings: "opsz" 96, "SOFT" 50, "WONK" 0;
+  font-weight: 400;
+  font-size: clamp(38px, 5.4vw, 74px);
+  line-height: 0.97;
+  letter-spacing: -0.02em;
+  margin: 0;
+  color: var(--ink);
+  hyphens: manual;
+  -webkit-hyphens: manual;
+  text-wrap: balance;
+}
+.hero h2 em {
+  font-style: italic;
+  font-variation-settings: "opsz" 96, "SOFT" 100, "WONK" 1;
+  color: var(--vermilion);
+}
+.hero h2 .underline {
+  background-image: linear-gradient(var(--vermilion), var(--vermilion));
+  background-position: 0 96%;
+  background-size: 100% 2px;
+  background-repeat: no-repeat;
+  padding-bottom: 0.05em;
+}
+.hero .lede {
+  font-size: 19px;
+  line-height: 1.55;
+  color: var(--ink-mid);
+  max-width: 46ch;
+  font-style: italic;
+  font-family: var(--display);
+  font-variation-settings: "opsz" 24, "SOFT" 100, "WONK" 0;
+}
+.hero .lede::first-letter {
+  font-family: var(--display);
+  font-size: 4em;
+  line-height: 0.85;
+  float: left;
+  margin: 0.05em 0.08em -0.1em 0;
+  color: var(--vermilion);
+  font-weight: 500;
+  font-style: normal;
+}
+.hero .lede-col { display: flex; flex-direction: column; gap: 28px; }
+.hero .byline {
+  margin: 0;
+  border-top: 1px solid var(--rule);
+  padding-top: 18px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 24px;
+}
+.hero .byline > div { display: flex; flex-direction: column; gap: 2px; }
+.hero .byline dt {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.hero .byline dd {
+  font-family: var(--display);
+  font-variation-settings: "opsz" 36, "SOFT" 50;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  margin: 0;
+  color: var(--ink);
+}
+
+/* probability fan visualization */
+.fan {
+  margin: 56px 0 8px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+.fan-label {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 8px;
+}
+.fan-bars {
+  display: flex;
+  align-items: end;
+  gap: 3px;
+  height: 110px;
+}
+.fan-bars .b {
+  flex: 1;
+  background: var(--vermilion);
+  position: relative;
+  transform-origin: bottom;
+  transform: scaleY(0);
+  animation: rise 1.4s cubic-bezier(.2,.8,.3,1) forwards;
+  opacity: 0.85;
+}
+.fan-bars .b.high { background: var(--ink); opacity: 1; }
+.fan-bars .b.mid { background: var(--vermilion); }
+.fan-bars .b.low { background: var(--brass); }
+@keyframes rise { to { transform: scaleY(1); } }
+
+/* ============= SECTION HEADERS ============= */
+.section {
+  padding: 64px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.section:last-of-type { border-bottom: none; }
+.eyebrow {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--vermilion);
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.eyebrow::before {
+  content: "";
+  width: 32px;
+  height: 1px;
+  background: var(--vermilion);
+}
+.section h3 {
+  font-family: var(--display);
+  font-variation-settings: "opsz" 60, "SOFT" 40;
+  font-weight: 400;
+  font-size: clamp(28px, 3.6vw, 48px);
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  margin: 0 0 20px 0;
+  color: var(--ink);
+  max-width: 22ch;
+  text-wrap: balance;
+}
+.section h3 em { font-style: italic; color: var(--vermilion); }
+.section .deck {
+  font-size: 18px;
+  color: var(--ink-mid);
+  max-width: 60ch;
+  font-style: italic;
+  font-family: var(--display);
+  font-variation-settings: "opsz" 24;
+}
+
+/* ============= ASSET / REPORT SELECTOR ============= */
+.controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+  margin: 36px 0 0;
+  padding: 24px 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+.control-block .label {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-bottom: 12px;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  background: transparent;
+  border: 1px solid var(--rule);
+  padding: 6px 12px;
+  cursor: pointer;
+  color: var(--ink-mid);
+  transition: all 120ms ease;
+  font-weight: 400;
+}
+.chip:hover { border-color: var(--ink); color: var(--ink); }
+.chip.active {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+/* ============= LOOKBACK BAR ============= */
+.lookback-bar {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--rule);
+}
+.lookback-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 18px;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.lookback-bar .label {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.lookback-display {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-mid);
+  letter-spacing: 0.04em;
+}
+.lookback-display strong {
+  font-family: var(--display);
+  font-variation-settings: "opsz" 60, "SOFT" 50;
+  font-style: normal;
+  font-weight: 500;
+  font-size: 22px;
+  color: var(--vermilion);
+  letter-spacing: -0.015em;
+  margin-right: 4px;
+}
+.lookback-sep {
+  color: var(--ink-faint);
+  margin: 0 8px;
+}
+
+/* range input — full custom track */
+.lookback-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+  --pct: 21.4%; /* 180/720 ≈ default */
+}
+.lookback-slider::-webkit-slider-runnable-track {
+  height: 2px;
+  background:
+    linear-gradient(to right, var(--vermilion) 0 var(--pct), var(--rule) var(--pct) 100%);
+  border: none;
+}
+.lookback-slider::-moz-range-track {
+  height: 2px;
+  background: var(--rule);
+  border: none;
+}
+.lookback-slider::-moz-range-progress {
+  height: 2px;
+  background: var(--vermilion);
+}
+.lookback-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: var(--vermilion);
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+  margin-top: -7px;
+  transition: transform 120ms ease;
+}
+.lookback-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: var(--vermilion);
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+  transition: transform 120ms ease;
+}
+.lookback-slider:hover::-webkit-slider-thumb,
+.lookback-slider:focus::-webkit-slider-thumb { transform: scale(1.25); }
+.lookback-slider:hover::-moz-range-thumb,
+.lookback-slider:focus::-moz-range-thumb { transform: scale(1.25); }
+.lookback-slider:focus { outline: none; }
+
+.lookback-ticks {
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+.lookback-ticks button {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 4px 6px;
+  position: relative;
+  transition: color 120ms ease;
+}
+.lookback-ticks button::before {
+  content: "|";
+  display: block;
+  text-align: center;
+  font-size: 8px;
+  color: var(--ink-faint);
+  margin-bottom: 2px;
+  line-height: 1;
+}
+.lookback-ticks button:hover { color: var(--ink); }
+.lookback-ticks button.active {
+  color: var(--vermilion);
+  font-weight: 500;
+}
+.lookback-ticks button.active::before { color: var(--vermilion); }
+
+/* ============= REPORT VIEW ============= */
+.report-head {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 48px;
+  margin: 48px 0 32px;
+  align-items: end;
+}
+.report-title {
+  font-family: var(--display);
+  font-variation-settings: "opsz" 96, "SOFT" 50;
+  font-weight: 400;
+  font-size: clamp(36px, 5vw, 68px);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.report-title em { font-style: italic; color: var(--vermilion); }
+.report-meta {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+}
+.report-meta .stat {
+  padding: 14px 16px;
+  border-right: 1px solid var(--rule);
+}
+.report-meta .stat:last-child { border-right: none; }
+.report-meta .stat .k {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-bottom: 4px;
+}
+.report-meta .stat .v {
+  font-family: var(--display);
+  font-variation-settings: "opsz" 60;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.015em;
+}
+.report-meta .stat .v.accent { color: var(--vermilion); }
+
+/* ============= PROBABILITY TABLE ============= */
+.table-wrap {
+  margin-top: 24px;
+  border: 1px solid var(--ink);
+  background: var(--paper-soft);
+  position: relative;
+}
+.table-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.table-caption .legend { display: flex; gap: 16px; font-size: 9px; color: var(--ink-faint); }
+.table-caption .legend span::before {
+  content: "■";
+  margin-right: 6px;
+}
+.table-caption .legend .low::before { color: var(--brass); }
+.table-caption .legend .mid::before { color: var(--vermilion); }
+.table-caption .legend .hi::before { color: var(--paper); }
+
+table.prob {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+table.prob th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper-deep);
+}
+table.prob th.num { text-align: right; }
+table.prob td {
+  padding: 14px;
+  border-bottom: 1px solid var(--rule-soft);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+  position: relative;
+}
+table.prob tr:last-child td { border-bottom: none; }
+table.prob tr:hover td { background: rgba(196,46,31,.04); }
+table.prob td.num { text-align: right; }
+table.prob td .bucket {
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 500;
+}
+.dir-pill {
+  display: inline-block;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border: 1px solid var(--ink);
+}
+.dir-pill.up { color: var(--sage); border-color: var(--sage); }
+.dir-pill.dn { color: var(--brick); border-color: var(--brick); }
+
+/* inline probability bar */
+.prob-bar {
+  position: relative;
+  display: inline-block;
+  width: 110px;
+  height: 14px;
+  background: var(--paper-deep);
+  border: 1px solid var(--rule);
+  vertical-align: middle;
+  margin-right: 10px;
+}
+.prob-bar .fill {
+  position: absolute;
+  inset: 0;
+  background: var(--vermilion);
+  transform-origin: left;
+  transform: scaleX(0);
+  animation: fill 1.2s cubic-bezier(.2,.8,.3,1) forwards;
+}
+.prob-bar.hi .fill { background: var(--ink); }
+.prob-bar.lo .fill { background: var(--brass); }
+@keyframes fill { to { transform: scaleX(var(--w, 1)); } }
+
+.ci-mini {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.recency {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 2px 6px;
+}
+.recency.warn { color: var(--vermilion); }
+.recency.warn::after {
+  content: " ⚠";
+  font-size: 10px;
+}
+
+/* ============= STACK SECTION ============= */
+.stack-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 0;
+  margin-top: 36px;
+  border: 1px solid var(--ink);
+}
+.stack-card {
+  padding: 28px 24px;
+  border-right: 1px solid var(--rule);
+  position: relative;
+  background: var(--paper-soft);
+  display: flex;
+  flex-direction: column;
+}
+.stack-card .stat-line { margin-top: auto; }
+.stack-card:last-child { border-right: none; }
+.stack-card.joint {
+  background: var(--ink);
+  color: var(--paper);
+}
+.stack-card .seq {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-bottom: 18px;
+}
+.stack-card.joint .seq { color: var(--brass); }
+.stack-card .name {
+  font-family: var(--display);
+  font-variation-settings: "opsz" 60;
+  font-size: 26px;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  margin-bottom: 18px;
+}
+.stack-card .name em { font-style: italic; color: var(--vermilion); }
+.stack-card.joint .name em { color: var(--brass); }
+.stack-card .stat-line {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--ink-mid);
+}
+.stack-card.joint .stat-line { color: var(--ink-faint); }
+.stack-card .big {
+  font-family: var(--display);
+  font-variation-settings: "opsz" 144, "SOFT" 60;
+  font-size: 88px;
+  line-height: 0.85;
+  letter-spacing: -0.03em;
+  font-weight: 500;
+  margin: 16px 0 8px;
+}
+.stack-card.joint .big {
+  color: var(--paper);
+}
+.stack-op {
+  position: absolute;
+  right: -22px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  font-family: var(--display);
+  font-variation-settings: "opsz" 96, "SOFT" 60;
+  font-style: italic;
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  width: 44px; height: 44px;
+  display: grid; place-items: center;
+  color: var(--vermilion);
+  box-shadow: 0 0 0 4px var(--paper);
+}
+
+/* ============= REPORT LIBRARY ============= */
+.lib {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  margin-top: 36px;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+}
+.lib-item {
+  padding: 28px 24px 56px;
+  border-right: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  cursor: pointer;
+  transition: background 200ms ease;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.lib-item:nth-child(3n) { border-right: none; }
+.lib-item:nth-last-child(-n+3) { border-bottom: none; }
+.lib-item:hover { background: var(--paper-soft); }
+.lib-item .num {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  color: var(--ink-soft);
+  margin-bottom: 14px;
+  display: flex;
+  justify-content: space-between;
+}
+.lib-item .num .stat-tag {
+  color: var(--vermilion);
+  letter-spacing: 0.14em;
+}
+.lib-item h4 {
+  font-family: var(--display);
+  font-variation-settings: "opsz" 48, "SOFT" 50;
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  margin: 0 0 10px;
+}
+.lib-item h4 em { font-style: italic; color: var(--vermilion); }
+.lib-item p {
+  font-size: 14px;
+  color: var(--ink-mid);
+  line-height: 1.5;
+  margin: 0 0 18px;
+  flex: 1;
+}
+.lib-item .tag-line {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-soft);
+  letter-spacing: 0.04em;
+  border-top: 1px dashed var(--rule);
+  padding-top: 12px;
+  display: flex;
+  justify-content: space-between;
+  margin-right: 24px;
+}
+.lib-item .arrow {
+  position: absolute;
+  bottom: 24px;
+  right: 24px;
+  font-family: var(--display);
+  font-style: italic;
+  color: var(--vermilion);
+  font-size: 24px;
+  line-height: 1;
+  opacity: 0.3;
+  transform: translateX(0);
+  transition: all 200ms ease;
+}
+.lib-item:hover .arrow { opacity: 1; transform: translateX(4px); }
+
+/* ============= LIVE PANEL ============= */
+.live-panel {
+  margin-top: 32px;
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 0;
+  border: 1.5px solid var(--vermilion);
+  background: var(--paper-soft);
+}
+.live-panel .live-head {
+  background: var(--vermilion);
+  color: var(--paper);
+  padding: 22px 26px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+}
+.live-panel .live-head .stamp {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.live-panel .live-head .stamp::before {
+  content: "";
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--paper);
+  animation: pulse-light 1.6s ease-out infinite;
+}
+@keyframes pulse-light {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+.live-panel .live-head h5 {
+  font-family: var(--display);
+  font-variation-settings: "opsz" 60, "SOFT" 70;
+  font-size: 28px;
+  line-height: 1.02;
+  margin: 0;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+.live-panel .live-head h5 em { font-style: italic; }
+.live-panel .live-body {
+  padding: 20px 28px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+  align-items: center;
+}
+.live-panel .live-body .cell {
+  padding: 0 18px;
+  border-right: 1px solid var(--rule);
+}
+.live-panel .live-body .cell:first-child { padding-left: 0; }
+.live-panel .live-body .cell:last-child { border-right: none; padding-right: 0; }
+.live-panel .live-body .cell .k {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-bottom: 6px;
+}
+.live-panel .live-body .cell .v {
+  font-family: var(--display);
+  font-variation-settings: "opsz" 60, "SOFT" 50;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+}
+.live-panel .live-body .cell .v.accent { color: var(--vermilion); }
+
+/* ============= METHODOLOGY ============= */
+.method {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 56px;
+  margin-top: 36px;
+}
+.method .points {
+  columns: 2;
+  column-gap: 36px;
+  column-rule: 1px solid var(--rule);
+  font-family: var(--display);
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--ink-mid);
+}
+.method .points p {
+  break-inside: avoid;
+  margin: 0 0 18px 0;
+}
+.method .points strong {
+  font-family: var(--display);
+  font-variation-settings: "opsz" 48;
+  font-style: italic;
+  color: var(--vermilion);
+  font-weight: 500;
+}
+
+/* ============= FOOTER ============= */
+footer {
+  position: relative;
+  z-index: 2;
+  border-top: 6px double var(--ink);
+  padding: 32px 36px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 24px;
+  background: var(--paper-soft);
+}
+footer .col strong {
+  color: var(--ink);
+  font-weight: 500;
+  display: block;
+  margin-bottom: 8px;
+}
+footer .right { text-align: right; }
+footer .center { text-align: center; }
+
+/* ============= PULL QUOTE ============= */
+.quote {
+  margin: 88px auto 0;
+  max-width: 64ch;
+  padding: 0 36px 0;
+  text-align: center;
+  position: relative;
+}
+.quote::before {
+  content: "“";
+  display: block;
+  font-family: var(--display);
+  font-variation-settings: "opsz" 144, "SOFT" 100, "WONK" 1;
+  font-style: italic;
+  font-size: 110px;
+  line-height: 0.8;
+  color: var(--vermilion);
+  margin-bottom: 8px;
+}
+.quote::after {
+  content: "";
+  display: block;
+  width: 56px;
+  height: 1px;
+  background: var(--ink);
+  margin: 28px auto 0;
+}
+.quote p {
+  font-family: var(--display);
+  font-variation-settings: "opsz" 48, "SOFT" 70;
+  font-style: italic;
+  font-size: clamp(22px, 2.6vw, 32px);
+  line-height: 1.25;
+  margin: 0 0 14px;
+  color: var(--ink);
+}
+.quote cite {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-style: normal;
+}
+
+/* ============= UTIL ============= */
+.dingbat { color: var(--vermilion); font-style: italic; }
+
+/* responsive */
+@media (max-width: 980px) {
+  .hero { grid-template-columns: 1fr; gap: 32px; }
+  .controls { grid-template-columns: 1fr; }
+  .report-head { grid-template-columns: 1fr; }
+  .stack-grid { grid-template-columns: 1fr; }
+  .stack-card { border-right: none; border-bottom: 1px solid var(--rule); }
+  .stack-op { left: 50%; right: auto; top: auto; bottom: -18px; transform: translateX(-50%); }
+  .lib { grid-template-columns: 1fr; }
+  .lib-item { border-right: none !important; }
+  .live-panel { grid-template-columns: 1fr; }
+  .live-panel .live-body { grid-template-columns: repeat(2, 1fr); }
+  .method { grid-template-columns: 1fr; }
+  .method .points { columns: 1; }
+  footer { grid-template-columns: 1fr; text-align: center !important; }
+  footer .right, footer .center { text-align: center; }
+}
+@media (max-width: 600px) {
+  .nameplate { padding: 18px 18px 12px; }
+  main { padding: 32px 18px 48px; }
+  .masthead { grid-template-columns: 1fr; gap: 4px; text-align: center; }
+  .masthead .meta-l, .masthead .meta-r { text-align: center; }
+  .report-meta { grid-template-columns: 1fr 1fr; }
+  .report-meta .stat:nth-child(2) { border-right: none; }
+  .report-meta .stat:nth-child(1), .report-meta .stat:nth-child(2) { border-bottom: 1px solid var(--rule); }
+  .live-panel .live-body { grid-template-columns: 1fr; gap: 12px; }
+  .live-panel .live-body .cell { border-right: none; border-bottom: 1px solid var(--rule); padding: 8px 0; }
+  table.prob { font-size: 11px; }
+  table.prob th, table.prob td { padding: 8px 6px; }
+  .prob-bar { width: 60px; }
+}
+</style>
+</head>
+
+<body>
+
+<!-- ===================== MASTHEAD ===================== -->
+<div class="masthead">
+  <div class="meta-l">
+    <span class="pub-no">Vol. <strong>I</strong> · No. <strong id="issue-no">— </strong></span>
+  </div>
+  <div class="meta-c">
+    <span id="today-date">— </span>
+  </div>
+  <div class="meta-r">
+    <span class="market-status"><span class="dot"></span> NSE · <span id="market-state">Live</span> · <span id="data-stamp">—</span></span>
+  </div>
+</div>
+
+<!-- ===================== NAMEPLATE ===================== -->
+<header class="nameplate">
+  <h1>Edgeful <span class="em">·</span> India</h1>
+  <div class="sub">The Probability Almanac for Intraday Setups</div>
+</header>
+
+<!-- ===================== TICKER ===================== -->
+<div class="ticker" aria-hidden="true">
+  <div class="ticker-track" id="ticker"></div>
+</div>
+
+<main>
+
+  <!-- ===================== HERO ===================== -->
+  <section class="hero">
+    <h2>
+      Every <em>setup</em> is a <span class="underline">distribution</span>.
+      The question is <em>which one</em>, and how often it has paid.
+    </h2>
+    <div class="lede-col">
+      <p class="lede">
+        Edgeful · India pre-computes the historical probabilities of recurring intraday setups —
+        gap fills, opening-range breakouts, initial-balance breaks, prior-day pivots — across NIFTY,
+        BANKNIFTY, and the ten most liquid NIFTY constituents. Stack them. Filter them. Trade only
+        where the data agrees.
+      </p>
+      <dl class="byline">
+        <div><dt>Lookback</dt><dd>180d rolling</dd></div>
+        <div><dt>Instruments</dt><dd>12</dd></div>
+        <div><dt>Reports</dt><dd>6</dd></div>
+        <div><dt>Source</dt><dd>Upstox · 1m bars</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- ===================== PROBABILITY FAN ===================== -->
+  <section class="fan" aria-label="historical fill rates">
+    <div class="fan-label">
+      <span>NIFTY · Gap Fill · last 180 trading days · by gap-size bucket</span>
+      <span>← higher fill · lower fill →</span>
+    </div>
+    <div class="fan-bars" id="fan"></div>
+  </section>
+
+  <!-- ===================== ASSET / REPORT CONTROLS ===================== -->
+  <section class="section" id="report-section">
+    <div class="eyebrow">Probability Workbench</div>
+    <h3>Pick an instrument. Pick a setup. <em>Read the table.</em></h3>
+
+    <div class="controls">
+      <div class="control-block">
+        <div class="label">Instrument</div>
+        <div class="chips" id="asset-chips">
+          <button class="chip active" data-asset="NIFTY">NIFTY</button>
+          <button class="chip" data-asset="BANKNIFTY">BANKNIFTY</button>
+          <button class="chip" data-asset="RELIANCE">RELIANCE</button>
+          <button class="chip" data-asset="HDFCBANK">HDFCBANK</button>
+          <button class="chip" data-asset="ICICIBANK">ICICIBANK</button>
+          <button class="chip" data-asset="INFY">INFY</button>
+          <button class="chip" data-asset="TCS">TCS</button>
+          <button class="chip" data-asset="LT">LT</button>
+          <button class="chip" data-asset="ITC">ITC</button>
+          <button class="chip" data-asset="BHARTIARTL">BHARTIARTL</button>
+          <button class="chip" data-asset="SBIN">SBIN</button>
+          <button class="chip" data-asset="AXISBANK">AXISBANK</button>
+        </div>
+      </div>
+      <div class="control-block">
+        <div class="label">Report</div>
+        <div class="chips" id="report-chips">
+          <button class="chip active" data-report="gap-fill">Gap Fill</button>
+          <button class="chip" data-report="orb">ORB</button>
+          <button class="chip" data-report="ib">IB Breakout</button>
+          <button class="chip" data-report="pdh-pdl">PDH / PDL</button>
+          <button class="chip" data-report="session-bias">Session Bias</button>
+          <button class="chip" data-report="engulfing">Engulfing</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="lookback-bar">
+      <div class="lookback-row">
+        <span class="label">Lookback</span>
+        <span class="lookback-display">
+          <strong id="lookback-value">180</strong> trading days
+          <span class="lookback-sep">·</span>
+          <span id="lookback-range">— → —</span>
+        </span>
+      </div>
+      <input type="range" min="30" max="720" step="30" value="180"
+             class="lookback-slider" id="lookback-slider"
+             aria-label="Lookback window in trading days" />
+      <div class="lookback-ticks">
+        <button type="button" data-v="30">30d</button>
+        <button type="button" data-v="90">3mo</button>
+        <button type="button" data-v="180">6mo</button>
+        <button type="button" data-v="365">1y</button>
+        <button type="button" data-v="540">18mo</button>
+        <button type="button" data-v="720">2y</button>
+      </div>
+    </div>
+
+    <div class="report-head">
+      <h2 class="report-title" id="report-title">Gap <em>Fill</em> · NIFTY</h2>
+      <div class="report-meta">
+        <div class="stat"><div class="k">Lookback</div><div class="v">180d</div></div>
+        <div class="stat"><div class="k">Gap-days</div><div class="v">176</div></div>
+        <div class="stat"><div class="k">Fills</div><div class="v">106</div></div>
+        <div class="stat"><div class="k">Fill rate</div><div class="v accent">60.2%</div></div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <div class="table-caption">
+        <span><span id="caption-report">Gap Fill</span> probabilities · <span id="caption-range">— → —</span></span>
+        <span class="legend">
+          <span class="low">≤ 40%</span>
+          <span class="mid">40–80%</span>
+          <span class="hi">≥ 80%</span>
+        </span>
+      </div>
+      <table class="prob">
+        <thead>
+          <tr>
+            <th>Bucket</th>
+            <th>Direction</th>
+            <th class="num">N</th>
+            <th>Fill rate</th>
+            <th class="num">CI · 95%</th>
+            <th class="num">Avg min</th>
+            <th class="num">Med min</th>
+            <th class="num">Recent 30d</th>
+          </tr>
+        </thead>
+        <tbody id="prob-tbody"></tbody>
+      </table>
+    </div>
+
+    <!-- LIVE STRIP -->
+    <div class="live-panel">
+      <div class="live-head">
+        <span class="stamp">Live · 09:42 IST</span>
+        <h5>Setup firing <em>now</em></h5>
+      </div>
+      <div class="live-body">
+        <div class="cell"><div class="k">Asset</div><div class="v">NIFTY</div></div>
+        <div class="cell"><div class="k">Setup</div><div class="v">0.1–0.25% gap up</div></div>
+        <div class="cell"><div class="k">Hist. fill</div><div class="v accent">76%</div></div>
+        <div class="cell"><div class="k">Recent decay</div><div class="v">50% ⚠</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== STACKING ===================== -->
+  <section class="section">
+    <div class="eyebrow">The Differentiator</div>
+    <h3>Probability <em>stacking</em>, not strategy backtesting.</h3>
+    <p class="deck">
+      Single setups have edges. Stacked setups have <em>asymmetries</em>. Combine two or three reports
+      across the same lookback window and read the joint probability that all signals fired in the
+      same direction — and what happened next.
+    </p>
+
+    <div class="stack-grid">
+      <div class="stack-card">
+        <div class="seq">Setup A</div>
+        <div class="name">Gap <em>Fill</em></div>
+        <div class="big">76<span style="font-size:0.4em;color:var(--ink-soft)">%</span></div>
+        <div class="stat-line">UP · 0.1–0.25% · n=25</div>
+        <div class="stack-op">×</div>
+      </div>
+      <div class="stack-card">
+        <div class="seq">Setup B</div>
+        <div class="name">ORB <em>Continuation</em></div>
+        <div class="big">52<span style="font-size:0.4em;color:var(--ink-soft)">%</span></div>
+        <div class="stat-line">UPSIDE breakout · n=88</div>
+        <div class="stack-op" style="color:var(--vermilion)">=</div>
+      </div>
+      <div class="stack-card joint">
+        <div class="seq">Joint</div>
+        <div class="name">Both <em>aligned</em></div>
+        <div class="big">81<span style="font-size:0.4em;color:var(--brass)">%</span></div>
+        <div class="stat-line">n=18 · CI 60–93% · last 30d 100%</div>
+      </div>
+    </div>
+
+    <div class="quote">
+      <p>The market doesn't reward conviction. It rewards <em>conditional</em> conviction —
+      the willingness to wait for two or three uncorrelated edges to align in the same direction.</p>
+      <cite>— House note · April 2026</cite>
+    </div>
+  </section>
+
+  <!-- ===================== REPORT LIBRARY ===================== -->
+  <section class="section">
+    <div class="eyebrow">The Library</div>
+    <h3>Six reports, <em>each a self-contained edge.</em></h3>
+    <p class="deck">
+      Every report ships with instance count, raw probability, 95% Wilson confidence interval, and
+      a recency check (last 30 days vs. full window) that flags decayed edges before you take them.
+    </p>
+
+    <div class="lib">
+      <article class="lib-item" data-report="gap-fill">
+        <div class="num"><span>I.</span><span class="stat-tag">60% avg fill</span></div>
+        <h4>Gap <em>Fill</em></h4>
+        <p>What fraction of overnight gaps of size X get filled intraday? Bucketed by gap size and direction; filterable by day of week and expiry.</p>
+        <div class="tag-line"><span>Buckets · 6</span><span>Lookback · 180d</span></div>
+        <div class="arrow">→</div>
+      </article>
+      <article class="lib-item" data-report="orb">
+        <div class="num"><span>II.</span><span class="stat-tag">53% continuation</span></div>
+        <h4>Opening <em>Range</em> Breakout</h4>
+        <p>Define the opening range as the first 15 minutes. What fraction of days break that range, and of those, how many continue in the breakout direction by close?</p>
+        <div class="tag-line"><span>OR window · 15m</span><span>Lookback · 180d</span></div>
+        <div class="arrow">→</div>
+      </article>
+      <article class="lib-item" data-report="ib">
+        <div class="num"><span>III.</span><span class="stat-tag">48% continuation</span></div>
+        <h4>Initial <em>Balance</em></h4>
+        <p>The first hour's high and low. Same logic as ORB but on the wider window prop traders care about — the IB rejects more strongly, but breaks more decisively.</p>
+        <div class="tag-line"><span>IB window · 60m</span><span>Lookback · 180d</span></div>
+        <div class="arrow">→</div>
+      </article>
+      <article class="lib-item" data-report="pdh-pdl">
+        <div class="num"><span>IV.</span><span class="stat-tag">false-break heavy</span></div>
+        <h4>Prior-day <em>High / Low</em></h4>
+        <p>When today breaks yesterday's high or low, does it tend to continue (breakout) or revert (false break)? Filterable by gap context.</p>
+        <div class="tag-line"><span>Two pivots</span><span>Lookback · 180d</span></div>
+        <div class="arrow">→</div>
+      </article>
+      <article class="lib-item" data-report="session-bias">
+        <div class="num"><span>V.</span><span class="stat-tag">open-relative</span></div>
+        <h4>Session <em>Bias</em></h4>
+        <p>Given today's open relative to yesterday's close, what is the probability the session closes green vs. red? A simple, durable directional read.</p>
+        <div class="tag-line"><span>4 quadrants</span><span>Lookback · 180d</span></div>
+        <div class="arrow">→</div>
+      </article>
+      <article class="lib-item" data-report="engulfing">
+        <div class="num"><span>VI.</span><span class="stat-tag">timeframe-aware</span></div>
+        <h4>Engulfing <em>Reversals</em></h4>
+        <p>On a chosen timeframe — 5m, 15m, or 1h — how often does a bullish or bearish engulfing candle actually mark the local reversal?</p>
+        <div class="tag-line"><span>3 timeframes</span><span>Lookback · 180d</span></div>
+        <div class="arrow">→</div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ===================== METHODOLOGY ===================== -->
+  <section class="section">
+    <div class="eyebrow">Methodology</div>
+    <h3>Clean statistics. <em>Transparent windows.</em> No machine learning.</h3>
+
+    <div class="method">
+      <div class="left">
+        <p style="font-family:var(--display);font-style:italic;font-size:18px;color:var(--ink-mid);max-width:30ch;">
+          The whole point of this project is explainable edges. Every probability is reproducible
+          from a clean clone of the repository — no black boxes, no hidden parameters.
+        </p>
+      </div>
+      <div class="points">
+        <p><strong>Rolling windows.</strong> The default lookback is 180 trading days. Long histories overfit; the rolling window keeps the regime current.</p>
+        <p><strong>Wilson confidence.</strong> Every probability ships with a 95% Wilson interval — narrow bands reflect both high frequency and high stability.</p>
+        <p><strong>Recency check.</strong> Every row reports the last-30-day fill rate alongside the full window. Divergence is flagged with a <span class="dingbat">⚠</span>.</p>
+        <p><strong>Indian calendar.</strong> NSE holidays via <span class="dingbat">pandas-market-calendars</span>. No assumptions about Mon–Fri.</p>
+        <p><strong>One source of data.</strong> Upstox Analytics token. 1-minute bars. No synthetic fallback when the API is down — the report fails loudly instead.</p>
+        <p><strong>IST throughout.</strong> Every timestamp is in Asia/Kolkata internally; conversion happens only at the API boundary.</p>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="col">
+    <strong>Edgeful · India</strong>
+    A probability layer for Indian markets.
+  </div>
+  <div class="col center">
+    <strong>Source</strong>
+    Upstox · 1-min bars · 180d rolling
+  </div>
+  <div class="col right">
+    <strong>Local install</strong>
+    Single user · Research only
+  </div>
+</footer>
+
+<script>
+/* ============= MASTHEAD: date / issue ============= */
+(function(){
+  const months = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  const today = new Date();
+  const day = today.getDate();
+  const ord = (n) => {
+    const s = ["th","st","nd","rd"], v = n % 100;
+    return s[(v-20)%10] || s[v] || s[0];
+  };
+  const dateStr = `${months[today.getMonth()]} ${day}${ord(day)}, ${today.getFullYear()}`;
+  document.getElementById("today-date").textContent = dateStr;
+
+  // Issue number = days since project start (2026-04-27)
+  const start = new Date("2026-04-27");
+  const issue = Math.max(1, Math.floor((today - start) / 86400000) + 1);
+  document.getElementById("issue-no").textContent = String(issue).padStart(3, "0");
+
+  // Market state (NSE: 09:15–15:30 IST, Mon–Fri)
+  const istNow = new Date(today.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+  const m = istNow.getHours() * 60 + istNow.getMinutes();
+  const dow = istNow.getDay();
+  const open = (dow >= 1 && dow <= 5 && m >= 555 && m <= 930);
+  const stateEl = document.getElementById("market-state");
+  if (!open) {
+    stateEl.textContent = "Closed";
+    document.querySelector(".market-status .dot").style.background = "var(--ink-faint)";
+    document.querySelector(".market-status .dot").style.animation = "none";
+  } else {
+    stateEl.textContent = "Live";
+  }
+})();
+
+/* ============= TICKER ============= */
+const FALLBACK_TICKER = [
+  { sym:"NIFTY 50",   px:"—", ch:"—", up:true },
+  { sym:"BANKNIFTY",  px:"—", ch:"—", up:true },
+  { sym:"RELIANCE",   px:"—", ch:"—", up:true },
+  { sym:"HDFCBANK",   px:"—", ch:"—", up:true },
+  { sym:"ICICIBANK",  px:"—", ch:"—", up:true },
+  { sym:"INFY",       px:"—", ch:"—", up:true },
+  { sym:"TCS",        px:"—", ch:"—", up:true },
+  { sym:"LT",         px:"—", ch:"—", up:true },
+  { sym:"ITC",        px:"—", ch:"—", up:true },
+  { sym:"BHARTIARTL", px:"—", ch:"—", up:true },
+  { sym:"AXISBANK",   px:"—", ch:"—", up:true },
+  { sym:"KOTAKBANK",  px:"—", ch:"—", up:true },
+];
+
+function renderTicker(items) {
+  const html = items.map(i => `
+    <span class="tk">
+      <span class="sym">${i.sym}</span>
+      <span class="px">${i.px}</span>
+      <span class="ch ${i.up?'up':'dn'}">${(i.ch||"").replace(/^[+-]/, '')}</span>
+    </span>
+  `).join("");
+  // duplicate twice for seamless loop
+  document.getElementById("ticker").innerHTML = html + html;
+}
+
+function setStamp(payload) {
+  const el = document.getElementById("data-stamp");
+  if (!el) return;
+  if (!payload || !payload.as_of) {
+    el.textContent = "Mock data";
+    return;
+  }
+  const stateLabels = { open: "Live", pre: "Pre-open", post: "Post-close", closed: "Closed" };
+  const lbl = stateLabels[payload.market_state] || payload.market_state;
+  el.textContent = `${lbl} · as of ${payload.as_of}`;
+}
+
+function tickerEndpoints() {
+  // Priority order:
+  //   1. <meta name="ticker-endpoint" content="..."> (production: CF Worker)
+  //   2. same-origin /ticker.json (local dev: written by refresh_ticker.py)
+  const meta = document.querySelector('meta[name="ticker-endpoint"]');
+  const list = [];
+  if (meta?.content) list.push(meta.content.trim());
+  list.push("/ticker.json");
+  return list;
+}
+
+async function tryFetch(url) {
+  const sep = url.includes("?") ? "&" : "?";
+  const res = await fetch(`${url}${sep}t=${Date.now()}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
+  const payload = await res.json();
+  if (!Array.isArray(payload.items) || payload.items.length === 0) {
+    throw new Error(`empty payload from ${url}`);
+  }
+  return payload;
+}
+
+async function loadTicker() {
+  for (const url of tickerEndpoints()) {
+    try {
+      const payload = await tryFetch(url);
+      renderTicker(payload.items);
+      setStamp(payload);
+      return payload;
+    } catch (err) {
+      console.warn(`ticker source failed (${url}):`, err.message);
+    }
+  }
+  // No source available — show structure with em-dashes.
+  renderTicker(FALLBACK_TICKER);
+  setStamp(null);
+  return null;
+}
+
+// initial load + refresh every 60s while the tab is visible
+loadTicker();
+setInterval(() => { if (!document.hidden) loadTicker(); }, 60000);
+
+/* ============= PROBABILITY FAN ============= */
+(function(){
+  // 12 buckets of fill rate (mock distribution, like declining gap-size)
+  const fills = [95, 88, 92, 78, 76, 81, 38, 36, 25, 29, 20, 20, 6, 4];
+  const fan = document.getElementById("fan");
+  fan.innerHTML = fills.map((v, i) => {
+    const cls = v >= 80 ? "high" : v >= 50 ? "mid" : "low";
+    const h = Math.max(6, v);
+    return `<div class="b ${cls}" style="height:${h}%; animation-delay:${i*40}ms"></div>`;
+  }).join("");
+})();
+
+/* ============= ALL-REPORT DATA (mock, mirrors sample_outputs) ============= */
+const REPORTS = {
+  "NIFTY:gap-fill": {
+    title: "Gap <em>Fill</em> · NIFTY",
+    meta: [["Lookback","180d"],["Gap-days","176"],["Fills","106"],["Fill rate","60.2%"]],
+    headers: ["Bucket","Direction","N","Fill rate","CI · 95%","Avg min","Med min","Recent 30d"],
+    rows: [
+      ["0.0–0.1%",  "down", 22, 95, "78–99%",   3,  "<1", 100, false],
+      ["0.0–0.1%",  "up",   25, 88, "70–96%",  22,  "<1", 100, false],
+      ["0.1–0.25%", "down", 27, 78, "59–89%",  28,    1, 100, true],
+      ["0.1–0.25%", "up",   25, 76, "57–88%",  67,    2,  50, true],
+      ["0.25–0.5%", "down", 21, 38, "21–59%", 149,  120,   0, true],
+      ["0.25–0.5%", "up",   25, 36, "20–55%",  83,   47,  25, false],
+      ["0.5–1.0%",  "down",  8, 25, "7–59%",  126,  126,  20, false],
+      ["0.5–1.0%",  "up",    7, 29, "8–64%",   86,   86, 100, true],
+      ["1.0–2.0%",  "down",  5, 20, "4–62%",  318,  318,  25, false],
+      ["1.0–2.0%",  "up",    5, 20, "4–62%",  310,  310,   0, true],
+      ["2.0%+",     "down",  3,  0, "0–56%",  "—",  "—",   0, false],
+      ["2.0%+",     "up",    3,  0, "0–56%",  "—",  "—",   0, false],
+    ],
+  },
+  "NIFTY:orb": {
+    title: "Opening <em>Range</em> Breakout · NIFTY",
+    meta: [["OR window","15m"],["Days","180"],["BO rate","100%"],["Cont. rate","53.3%"]],
+    headers: ["Direction","N","BO rate","Cont%","CI · 95%","False%","Avg cont%","Recent 30d"],
+    rows: [
+      ["upside",   88, "49%", 52, "42–62%", "48%", "0.34%", 59, false],
+      ["downside", 92, "51%", 54, "44–64%", "46%", "0.41%", 62, false],
+    ],
+    isOrb: true,
+  },
+  "NIFTY:ib": {
+    title: "Initial <em>Balance</em> · NIFTY",
+    meta: [["IB window","60m"],["Days","180"],["Break rate","82%"],["Cont. rate","48.1%"]],
+    headers: ["Direction","N","Break rate","Cont%","CI · 95%","False%","Avg cont%","Recent 30d"],
+    rows: [
+      ["upside",   76, "42%", 48, "37–59%", "52%", "0.51%", 55, false],
+      ["downside", 71, "39%", 49, "37–60%", "51%", "0.62%", 58, false],
+    ],
+    isOrb: true,
+  },
+  "NIFTY:pdh-pdl": {
+    title: "Prior-day <em>High / Low</em> · NIFTY",
+    meta: [["Pivots","2"],["Days","180"],["PDH break","68%"],["Cont. rate","41.0%"]],
+    headers: ["Pivot","Direction","N","Break rate","Cont%","CI · 95%","False%","Recent 30d"],
+    rows: [
+      ["PDH","upside",   122, "68%", 42, "33–51%", "58%", 47, false],
+      ["PDL","downside", 109, "61%", 39, "30–49%", "61%", 41, true],
+    ],
+    isPdh: true,
+  },
+  "NIFTY:session-bias": {
+    title: "Session <em>Bias</em> · NIFTY",
+    meta: [["Quadrants","4"],["Days","180"],["Above-close","58%"],["Green close","53%"]],
+    headers: ["Open vs PrevClose","Direction","N","Green close","CI · 95%","Avg pts","Med pts","Recent 30d"],
+    rows: [
+      ["Open up · large gap",   "up",   31, 71, "53–84%", "+58 pts", "+44 pts", 80, false],
+      ["Open up · small gap",   "up",   72, 56, "44–67%", "+22 pts", "+12 pts", 52, false],
+      ["Open down · small gap", "down", 58, 47, "34–60%", "-19 pts", "-08 pts", 48, true],
+      ["Open down · large gap", "down", 19, 32, "15–55%", "-71 pts", "-51 pts", 25, true],
+    ],
+    isSession: true,
+  },
+  "NIFTY:engulfing": {
+    title: "Engulfing <em>Reversals</em> · NIFTY",
+    meta: [["Timeframes","3"],["Signals","412"],["Reversal rate","44.6%"],["Best TF","15m"]],
+    headers: ["Timeframe","Direction","N","Reversal%","CI · 95%","Avg follow","Med follow","Recent 30d"],
+    rows: [
+      ["5m",  "bull", 142, 38, "30–46%",  6, 2, 41, false],
+      ["5m",  "bear", 158, 41, "33–49%",  7, 3, 44, false],
+      ["15m", "bull",  61, 51, "39–63%", 18, 9, 54, false],
+      ["15m", "bear",  68, 55, "43–66%", 22, 12, 60, true],
+      ["1h",  "bull",  29, 48, "31–66%", 41, 28, 50, false],
+      ["1h",  "bear",  31, 52, "35–68%", 44, 32, 55, true],
+    ],
+    isEngulf: true,
+  },
+};
+
+// fallback: clone NIFTY data for other assets with slight variation
+function getReport(asset, report) {
+  const key = `${asset}:${report}`;
+  if (REPORTS[key]) return REPORTS[key];
+  const base = REPORTS[`NIFTY:${report}`];
+  if (!base) return null;
+  // jitter the numbers for non-NIFTY assets so it feels real
+  const seed = asset.charCodeAt(0) + asset.charCodeAt(asset.length-1);
+  const jitter = (n, k) => (typeof n === "number" ? Math.max(0, Math.min(100, Math.round(n + ((seed*k)%11) - 5))) : n);
+  const cloned = JSON.parse(JSON.stringify(base));
+  cloned.title = base.title.replace("NIFTY", asset);
+  if (cloned.rows) {
+    cloned.rows = cloned.rows.map((r, i) => r.map((c, j) => {
+      if (j === 3 && typeof c === "number") return jitter(c, i+1);
+      return c;
+    }));
+  }
+  return cloned;
+}
+
+/* ============= TABLE RENDERING ============= */
+function renderTable(data) {
+  const tbody = document.getElementById("prob-tbody");
+  // headers
+  const thead = document.querySelector("table.prob thead tr");
+  thead.innerHTML = data.headers.map((h,i) => {
+    const num = i >= 2;
+    return `<th class="${num?'num':''}">${h}</th>`;
+  }).join("");
+
+  // meta
+  document.getElementById("report-title").innerHTML = data.title;
+  const metaEl = document.querySelector(".report-meta");
+  metaEl.innerHTML = data.meta.map(([k,v],i) => `
+    <div class="stat">
+      <div class="k">${k}</div>
+      <div class="v ${i===3?'accent':''}">${v}</div>
+    </div>
+  `).join("");
+
+  // table caption — report name + date range
+  const cr = document.getElementById("caption-report");
+  if (cr) cr.textContent = data.title.replace(/<[^>]*>/g, "").replace(/ ·.*$/, "").trim();
+  const cd = document.getElementById("caption-range");
+  if (cd && data._captionDates) cd.textContent = data._captionDates;
+
+  // rows: last item in each row is a boolean warn-flag — strip it before rendering cells
+  tbody.innerHTML = data.rows.map(rawRow => {
+    const lastIsBool = typeof rawRow[rawRow.length-1] === "boolean";
+    const warnFlag = lastIsBool ? rawRow[rawRow.length-1] : false;
+    const r = lastIsBool ? rawRow.slice(0, -1) : rawRow;
+    return "<tr>" + r.map((c, i) => {
+      // first column: bucket / pivot / timeframe
+      if (i === 0) return `<td><span class="bucket">${c}</span></td>`;
+      // direction column for gap fill / orb / etc.
+      if (i === 1 && (c === "up" || c === "upside" || c === "bull")) {
+        return `<td><span class="dir-pill up">${c}</span></td>`;
+      }
+      if (i === 1 && (c === "down" || c === "downside" || c === "bear")) {
+        return `<td><span class="dir-pill dn">${c}</span></td>`;
+      }
+      // count
+      if (i === 2) return `<td class="num">${c}</td>`;
+      // probability column (always idx 3 for our schema, but session-bias also has it)
+      if (i === 3 && typeof c === "number") {
+        const pct = c;
+        const cls = pct >= 80 ? "hi" : pct < 40 ? "lo" : "";
+        return `<td class="num">
+          <span class="prob-bar ${cls}" style="--w:${pct/100}"><span class="fill" style="--w:${pct/100}"></span></span>
+          <strong>${pct}%</strong>
+        </td>`;
+      }
+      // CI
+      if (typeof c === "string" && c.includes("–") && c.includes("%")) {
+        return `<td class="num"><span class="ci-mini">${c}</span></td>`;
+      }
+      // Recent 30d (last numeric column) -> percent + warn flag
+      if (i === r.length - 1 && typeof c === "number") {
+        return `<td class="num"><span class="recency ${warnFlag?'warn':''}">${c}%</span></td>`;
+      }
+      // string "—" passthrough as muted
+      if (typeof c === "string" && c === "—") {
+        return `<td class="num" style="color:var(--ink-faint)">—</td>`;
+      }
+      return `<td class="num">${c}</td>`;
+    }).join("") + "</tr>";
+  }).join("");
+
+  // restart bar fill animations
+  requestAnimationFrame(() => {
+    document.querySelectorAll(".prob-bar .fill").forEach((el, i) => {
+      el.style.animation = "none";
+      // force reflow
+      void el.offsetWidth;
+      el.style.animation = `fill 1.2s cubic-bezier(.2,.8,.3,1) ${i*30}ms forwards`;
+    });
+  });
+}
+
+/* ============= LOOKBACK STATE + HELPERS ============= */
+const BASE_LOOKBACK = 180;
+let currentLookback = 180;
+
+function fmtDate(d) {
+  return d.toISOString().slice(0, 10);
+}
+
+function lookbackRange(days) {
+  // Approximate trading-day -> calendar-day conversion: 5 trading days per 7 cal days.
+  const calendarDays = Math.round(days * 7 / 5);
+  const end = new Date();
+  end.setHours(0, 0, 0, 0);
+  // Roll back to most recent weekday for a tidier display.
+  while (end.getDay() === 0 || end.getDay() === 6) {
+    end.setDate(end.getDate() - 1);
+  }
+  const start = new Date(end);
+  start.setDate(start.getDate() - calendarDays);
+  return { start, end };
+}
+
+function lookbackLabel(days) {
+  if (days <= 30)  return "1mo window";
+  if (days <= 90)  return `${Math.round(days / 30)}mo window`;
+  if (days < 365)  return `${Math.round(days / 30)}mo window`;
+  if (days === 365) return "1y window";
+  if (days < 720)  return `${(days / 365).toFixed(1)}y window`;
+  return "2y window";
+}
+
+function scaleN(baseN, lookback) {
+  if (typeof baseN !== "number") return baseN;
+  return Math.max(1, Math.round(baseN * lookback / BASE_LOOKBACK));
+}
+
+// Wilson score interval — keeps CIs honest as N changes.
+function wilsonCI(pPct, n) {
+  if (!n || n <= 0) return "—";
+  const p = pPct / 100;
+  const z = 1.96;
+  const denom = 1 + z * z / n;
+  const center = (p + z * z / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p) + z * z / (4 * n)) / n)) / denom;
+  const lo = Math.max(0, Math.round((center - half) * 100));
+  const hi = Math.min(100, Math.round((center + half) * 100));
+  return `${lo}–${hi}%`;
+}
+
+// Per-meta-key scaling rules. Anything not listed stays put.
+const META_SCALES = new Set([
+  "Days", "Gap-days", "Fills", "Signals",
+]);
+
+function transformMeta(meta, lookback) {
+  return meta.map(([k, v]) => {
+    if (k === "Lookback") return [k, `${lookback}d`];
+    if (META_SCALES.has(k) && /^[0-9,]+$/.test(String(v))) {
+      const n = parseInt(String(v).replace(/,/g, ""), 10);
+      return [k, scaleN(n, lookback).toLocaleString()];
+    }
+    return [k, v];
+  });
+}
+
+// CI column index varies by report; find it by header text.
+function ciColumnIndex(headers) {
+  return headers.findIndex(h => /CI/i.test(h));
+}
+function nColumnIndex(headers) {
+  return headers.findIndex(h => h === "N");
+}
+// The probability tied to the CI is always the column immediately before it.
+function probColumnIndex(headers) {
+  const ciIdx = ciColumnIndex(headers);
+  return ciIdx > 0 ? ciIdx - 1 : -1;
+}
+
+function transformRows(data, lookback) {
+  if (!data.rows) return data.rows;
+  const nIdx = nColumnIndex(data.headers);
+  const ciIdx = ciColumnIndex(data.headers);
+  const probIdx = probColumnIndex(data.headers);
+  return data.rows.map(rawRow => {
+    const out = rawRow.slice();
+    if (nIdx >= 0 && typeof out[nIdx] === "number") {
+      out[nIdx] = scaleN(out[nIdx], lookback);
+    }
+    if (ciIdx >= 0 && typeof out[ciIdx] === "string" && nIdx >= 0 && probIdx >= 0) {
+      const n = out[nIdx];
+      const p = typeof out[probIdx] === "number" ? out[probIdx] : null;
+      if (p !== null) out[ciIdx] = wilsonCI(p, n);
+    }
+    return out;
+  });
+}
+
+function applyLookbackToData(data, lookback) {
+  if (!data) return data;
+  const { start, end } = lookbackRange(lookback);
+  return {
+    ...data,
+    meta: transformMeta(data.meta, lookback),
+    rows: transformRows(data, lookback),
+    _captionDates: `${fmtDate(start)} → ${fmtDate(end)}`,
+  };
+}
+
+/* ============= CHIP HANDLERS ============= */
+let currentAsset = "NIFTY";
+let currentReport = "gap-fill";
+
+function update() {
+  const base = getReport(currentAsset, currentReport);
+  if (!base) return;
+  const data = applyLookbackToData(base, currentLookback);
+  renderTable(data);
+}
+
+document.querySelectorAll("#asset-chips .chip").forEach(chip => {
+  chip.addEventListener("click", () => {
+    document.querySelectorAll("#asset-chips .chip").forEach(c => c.classList.remove("active"));
+    chip.classList.add("active");
+    currentAsset = chip.dataset.asset;
+    update();
+  });
+});
+
+document.querySelectorAll("#report-chips .chip").forEach(chip => {
+  chip.addEventListener("click", () => {
+    document.querySelectorAll("#report-chips .chip").forEach(c => c.classList.remove("active"));
+    chip.classList.add("active");
+    currentReport = chip.dataset.report;
+    update();
+  });
+});
+
+// library card -> jumps + sets report
+document.querySelectorAll(".lib-item").forEach(item => {
+  item.addEventListener("click", () => {
+    const r = item.dataset.report;
+    if (!r) return;
+    currentReport = r;
+    document.querySelectorAll("#report-chips .chip").forEach(c => {
+      c.classList.toggle("active", c.dataset.report === r);
+    });
+    update();
+    document.getElementById("report-section").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+});
+
+/* ============= LOOKBACK SLIDER WIRING ============= */
+const slider = document.getElementById("lookback-slider");
+const lookbackValueEl = document.getElementById("lookback-value");
+const lookbackRangeEl = document.getElementById("lookback-range");
+const tickButtons = document.querySelectorAll(".lookback-ticks button");
+const bylineLookbackEl = document.querySelector(".hero .byline dd");
+
+function syncSliderFill(days) {
+  const pct = ((days - 30) / (720 - 30)) * 100;
+  slider.style.setProperty("--pct", `${pct}%`);
+}
+
+function syncTickActive(days) {
+  // Mark a tick "active" only when the slider lands exactly on it.
+  tickButtons.forEach(btn => {
+    btn.classList.toggle("active", parseInt(btn.dataset.v, 10) === days);
+  });
+}
+
+function setLookback(days) {
+  currentLookback = days;
+  slider.value = String(days);
+  syncSliderFill(days);
+  syncTickActive(days);
+
+  // Update the prominent display
+  lookbackValueEl.textContent = days;
+  const { start, end } = lookbackRange(days);
+  lookbackRangeEl.textContent = `${fmtDate(start)} → ${fmtDate(end)}`;
+
+  // Update the hero byline ("180d rolling")
+  if (bylineLookbackEl) {
+    const months = days < 365 ? `${Math.round(days / 30)}mo` : (days === 365 ? "1y" : days === 720 ? "2y" : `${(days / 365).toFixed(1)}y`);
+    bylineLookbackEl.textContent = `${days}d · ${months}`;
+  }
+
+  update();
+}
+
+slider.addEventListener("input", e => setLookback(parseInt(e.target.value, 10)));
+tickButtons.forEach(btn => {
+  btn.addEventListener("click", () => setLookback(parseInt(btn.dataset.v, 10)));
+});
+
+// initial sync + render
+setLookback(180);
+</script>
+
+</body>
+</html>

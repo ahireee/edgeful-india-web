@@ -1,0 +1,79 @@
+{
+  "as_of": "2026-04-29 22:41 IST",
+  "as_of_iso": "2026-04-29T22:41:48.334123+05:30",
+  "market_state": "post",
+  "items": [
+    {
+      "sym": "NIFTY 50",
+      "px": "24,177.65",
+      "ch": "0.76%",
+      "up": true
+    },
+    {
+      "sym": "BANKNIFTY",
+      "px": "55,403.60",
+      "ch": "0.01%",
+      "up": true
+    },
+    {
+      "sym": "RELIANCE",
+      "px": "1,425.40",
+      "ch": "2.63%",
+      "up": true
+    },
+    {
+      "sym": "HDFCBANK",
+      "px": "779.00",
+      "ch": "0.45%",
+      "up": false
+    },
+    {
+      "sym": "ICICIBANK",
+      "px": "1,281.00",
+      "ch": "0.85%",
+      "up": false
+    },
+    {
+      "sym": "INFY",
+      "px": "1,167.50",
+      "ch": "1.34%",
+      "up": true
+    },
+    {
+      "sym": "TCS",
+      "px": "2,474.70",
+      "ch": "1.23%",
+      "up": true
+    },
+    {
+      "sym": "BHARTIARTL",
+      "px": "1,888.10",
+      "ch": "2.40%",
+      "up": true
+    },
+    {
+      "sym": "ITC",
+      "px": "316.25",
+      "ch": "3.88%",
+      "up": true
+    },
+    {
+      "sym": "LT",
+      "px": "4,096.10",
+      "ch": "1.45%",
+      "up": true
+    },
+    {
+      "sym": "AXISBANK",
+      "px": "1,296.40",
+      "ch": "0.57%",
+      "up": true
+    },
+    {
+      "sym": "KOTAKBANK",
+      "px": "382.00",
+      "ch": "1.07%",
+      "up": true
+    }
+  ]
+}
